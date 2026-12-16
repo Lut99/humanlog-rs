@@ -6,6 +6,10 @@ indicated with **(BREAKING)**.
 
 
 ## v0.3.0 - 2026-12-16
+### Added
+- `LogWriter::add_module_path_filter()` to not show all modules, but instead filter out based on
+  certain criteria. This to block e.g. dependencies in your app.
+
 ### Changed
 - `ColourChoice` into `ColorChoice`. **(BREAKING)**
 

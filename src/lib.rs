@@ -159,6 +159,8 @@ pub enum DebugMode {
     /// ```
     Full,
 }
+
+// Constructors
 impl DebugMode {
     /// Converts two flags (i.e., boolean values) to a suitable DebugMode.
     ///
@@ -312,6 +314,21 @@ impl ColorChoice {
 
 
 
+/// Defines a possible way to filter out modules.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum ModulePathFilter<'a> {
+    /// Shows only module paths starting with this string.
+    ///
+    /// Note that allow lists are applied first, and then denylists are applied later.
+    Allow(&'a str),
+    /// Hides any module path starting with this string.
+    ///
+    /// Note that allow lists are applied first, and then denylists are applied later.
+    Deny(&'a str),
+}
+
+
+
 /// Wrapper around a Write-capable type that filters the types of messages that are written to it.
 ///
 /// This can be used to customize the output source of the HumanLogger.
@@ -396,19 +413,21 @@ impl ColorChoice {
 ///     },
 /// }
 /// ```
-pub struct LogWriter {
+pub struct LogWriter<'a> {
     /// The debug label of this writer.
-    label:  String,
+    label:      String,
     /// The writer to write to.
-    writer: Box<dyn Send + Sync + Write>,
+    writer:     Box<dyn Send + Sync + Write>,
     /// Whether to write to this writer with ANSI.
-    colour: bool,
+    colour:     bool,
     /// The set of filters to allow.
-    filter: Vec<Level>,
+    filter:     Vec<Level>,
+    /// The set of module filters to allow/deny.
+    modfilters: Vec<ModulePathFilter<'a>>,
 }
 
 // Constructors
-impl LogWriter {
+impl<'a> LogWriter<'a> {
     /// Default constructor for the LogWriter that initializes it for stdout.
     ///
     /// By default, will use automatic colour selection and only logs trace, debug and info-messages.
@@ -482,24 +501,60 @@ impl LogWriter {
         let colour: bool = colour.resolve(&writer);
 
         // Return ourselves with that colour
-        Self { label: label.into(), writer: Box::new(writer), colour, filter: filter.into() }
+        Self { label: label.into(), writer: Box::new(writer), colour, filter: filter.into(), modfilters: Vec::new() }
+    }
+}
+
+// Factory methods
+impl<'a> LogWriter<'a> {
+    /// Adds a filter for module paths.
+    ///
+    /// This can be used to filter out other crates' log messages, for example.
+    ///
+    /// # Arguments
+    /// - `filter`: The [`ModulePathFilter`] to add to this writer.
+    ///
+    /// # Returns
+    /// Self for chaining.
+    pub fn add_module_path_filter(&mut self, filter: ModulePathFilter<'a>) -> &mut Self {
+        self.modfilters.push(filter);
+        self
     }
 }
 
 
 
-/// An inner counterpart of LogWriter that does not carry filter information anymore.
+/// An inner counterpart of LogWriter that does not carry level filter information anymore.
 struct InternalLogWriter {
     /// The debug label of this writer.
-    label:  String,
+    label: String,
     /// The writer to write to.
     writer: Box<dyn Send + Sync + Write>,
     /// Whether to write to this writer with ANSI.
     colour: bool,
+    /// Any allow module filters to apply.
+    allowmodpaths: Vec<String>,
+    /// Any deny module filters to apply.
+    denymodpaths: Vec<String>,
 }
-impl From<LogWriter> for InternalLogWriter {
+
+// Conversion
+impl<'a> From<LogWriter<'a>> for InternalLogWriter {
     #[inline]
-    fn from(value: LogWriter) -> Self { Self { label: value.label, writer: value.writer, colour: value.colour } }
+    fn from(value: LogWriter) -> Self {
+        // Sort the module paths
+        let mut allowmodpaths = Vec::new();
+        let mut denymodpaths = Vec::new();
+        for modpath in value.modfilters {
+            match modpath {
+                ModulePathFilter::Allow(a) => allowmodpaths.push(a.into()),
+                ModulePathFilter::Deny(d) => denymodpaths.push(d.into()),
+            }
+        }
+
+        // Build self
+        Self { label: value.label, writer: value.writer, colour: value.colour, allowmodpaths, denymodpaths }
+    }
 }
 
 
@@ -545,7 +600,7 @@ impl HumanLogger {
     ///     eprintln!("WARNING: Failed to initialize logger: {err} (no logging enabled for this session)");
     /// }
     /// ```
-    pub fn new(writers: impl IntoIterator<Item = LogWriter>, debug: DebugMode) -> Self {
+    pub fn new<'a>(writers: impl IntoIterator<Item = LogWriter<'a>>, debug: DebugMode) -> Self {
         // Sort the given writers into the given lists
         let mut error_writers: Vec<Arc<Mutex<(bool, InternalLogWriter)>>> = vec![];
         let mut warn_writers: Vec<Arc<Mutex<(bool, InternalLogWriter)>>> = vec![];
@@ -670,6 +725,19 @@ impl Log for HumanLogger {
             // Skip if the writer is no longer enabled (because of an error)
             if !*enabled {
                 continue;
+            }
+
+            // Check if we need to filter this out based on modpaths
+            let to_filter = record.module_path().unwrap_or(record.target());
+            for allow in &writer.allowmodpaths {
+                if !to_filter.starts_with(allow) {
+                    continue;
+                }
+            }
+            for deny in &writer.denymodpaths {
+                if to_filter.starts_with(deny) {
+                    continue;
+                }
             }
 
             // Write the time, if debug logging
