@@ -13,8 +13,8 @@ use std::io::{IsTerminal, Stderr, Stdin, Stdout, Write};
 use std::ops::DerefMut as _;
 use std::sync::Arc;
 
-use chrono::Local;
 use console::{Style, style};
+use jiff::ZonedDateTime;
 use log::{Level, LevelFilter, Log, SetLoggerError};
 use parking_lot::{Mutex, MutexGuard};
 
@@ -270,7 +270,7 @@ impl DebugMode {
 
 /// Enum that can be used to choose whether colour should be enabled in the HumanLogger's log messages.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum ColourChoice {
+pub enum ColorChoice {
     /// ANSI colours are always written, regardless of what we write to.
     Yes,
     /// ANSI colours are never written, regardless of what we write to.
@@ -278,22 +278,24 @@ pub enum ColourChoice {
     /// ANSI colours are written depending on whether we are writing to a TTY (in which case we will), or some other output (in which case we won't).
     Auto,
 }
-impl ColourChoice {
-    /// Resolves this ColourChoice based on the given writer.
+
+// Colors
+impl ColorChoice {
+    /// Resolves this ColorChoice based on the given writer.
     ///
     /// # Arguments
-    /// - `writer`: The writer to resolve the ColourChoice with.
+    /// - `writer`: The writer to resolve the ColorChoice with.
     ///
     /// # Returns
-    /// True if self was (`ColourChoice::Yes` || (`ColourChoice::Auto` && `writer` is TTY)), or else false.
+    /// True if self was (`ColorChoice::Yes` || (`ColorChoice::Auto` && `writer` is TTY)), or else false.
     fn resolve(&self, writer: &(impl 'static + Write)) -> bool {
         match self {
             // Easy cases first
-            ColourChoice::Yes => true,
-            ColourChoice::No => false,
+            ColorChoice::Yes => true,
+            ColorChoice::No => false,
 
             // Then the hard one
-            ColourChoice::Auto => {
+            ColorChoice::Auto => {
                 if (writer as &dyn Any).downcast_ref::<Stdin>().is_some() {
                     std::io::stdin().is_terminal()
                 } else if (writer as &dyn Any).downcast_ref::<Stderr>().is_some() {
@@ -318,12 +320,12 @@ impl ColourChoice {
 ///
 /// A logger that writes to stdout only, instead of mixed stdout/stderr (like usual).
 /// ```rust
-/// use humanlog::{ColourChoice, DebugMode, HumanLogger, LogWriter};
+/// use humanlog::{ColorChoice, DebugMode, HumanLogger, LogWriter};
 /// use log::{Level, debug, error, info};
 ///
 /// let logger: LogWriter = LogWriter::new(
 ///     std::io::stdout(),
-///     ColourChoice::Auto,
+///     ColorChoice::Auto,
 ///     vec![Level::Error, Level::Warn, Level::Info, Level::Debug, Level::Trace],
 ///     "stdout",
 /// );
@@ -338,7 +340,7 @@ impl ColourChoice {
 /// ```rust
 /// use std::fs::File;
 ///
-/// use humanlog::{ColourChoice, DebugMode, HumanLogger, LogWriter};
+/// use humanlog::{ColorChoice, DebugMode, HumanLogger, LogWriter};
 /// use log::{Level, debug, error, info};
 ///
 /// // Open a file
@@ -347,7 +349,7 @@ impl ColourChoice {
 ///         // Use that to create a writer that receives everything
 ///         let logger: LogWriter = LogWriter::new(
 ///             handle,
-///             ColourChoice::No,
+///             ColorChoice::No,
 ///             vec![Level::Error, Level::Warn, Level::Info, Level::Debug, Level::Trace],
 ///             "file",
 ///         );
@@ -371,7 +373,7 @@ impl ColourChoice {
 /// A logger that writes to a file _in addition to_ the standard stdout/stderr logging.
 /// ```rust
 /// use std::fs::File;
-/// use humanlog::{ColourChoice, DebugMode, HumanLogger, LogWriter};
+/// use humanlog::{ColorChoice, DebugMode, HumanLogger, LogWriter};
 /// use log::{debug, info, error, Level};
 ///
 /// // Open a file
@@ -381,7 +383,7 @@ impl ColourChoice {
 ///         let stdout_logger: LogWriter = LogWriter::stdout();
 ///         let stderr_logger: LogWriter = LogWriter::stderr();
 ///         // Note the repeated levels; the logger will simply log to all LogWriters that want that particular level
-///         let file_logger: LogWriter = LogWriter::new(handle, ColourChoice::No, vec![ Level::Error, Level::Warn, Level::Info, Level::Debug, Level::Trace ], "file");
+///         let file_logger: LogWriter = LogWriter::new(handle, ColorChoice::No, vec![ Level::Error, Level::Warn, Level::Info, Level::Debug, Level::Trace ], "file");
 ///
 ///         // Finally, we put it all in one logger
 ///         if let Err(err) = HumanLogger::new(vec![ stdout_logger, stderr_logger, file_logger ], DebugMode::Debug).init() {
@@ -404,6 +406,8 @@ pub struct LogWriter {
     /// The set of filters to allow.
     filter: Vec<Level>,
 }
+
+// Constructors
 impl LogWriter {
     /// Default constructor for the LogWriter that initializes it for stdout.
     ///
@@ -422,7 +426,7 @@ impl LogWriter {
     /// }
     /// ```
     #[inline]
-    pub fn stdout() -> Self { Self::new(std::io::stdout(), ColourChoice::Auto, vec![Level::Trace, Level::Debug, Level::Info], "stdout") }
+    pub fn stdout() -> Self { Self::new(std::io::stdout(), ColorChoice::Auto, vec![Level::Trace, Level::Debug, Level::Info], "stdout") }
 
     /// Default constructor for the LogWriter that initializes it for stderr.
     ///
@@ -441,7 +445,7 @@ impl LogWriter {
     /// }
     /// ```
     #[inline]
-    pub fn stderr() -> Self { Self::new(std::io::stderr(), ColourChoice::Auto, vec![Level::Warn, Level::Error], "stderr") }
+    pub fn stderr() -> Self { Self::new(std::io::stderr(), ColorChoice::Auto, vec![Level::Warn, Level::Error], "stderr") }
 
     /// Constructor for the LogWriter that wraps it around the given `Write`r.
     ///
@@ -456,13 +460,13 @@ impl LogWriter {
     ///
     /// # Examples
     /// ```rust
-    /// use humanlog::{ColourChoice, DebugMode, HumanLogger, LogWriter};
+    /// use humanlog::{ColorChoice, DebugMode, HumanLogger, LogWriter};
     /// use log::Level;
     ///
     /// // Will only ever write to stdout, regardless of the log type
     /// let logger: LogWriter = LogWriter::new(
     ///     std::io::stdout(),
-    ///     ColourChoice::Auto,
+    ///     ColorChoice::Auto,
     ///     vec![Level::Error, Level::Warn, Level::Info, Level::Debug, Level::Trace],
     ///     "stdout",
     /// );
@@ -473,7 +477,7 @@ impl LogWriter {
     /// }
     /// ```
     #[inline]
-    pub fn new(writer: impl 'static + Send + Sync + Write, colour: ColourChoice, filter: impl Into<Vec<Level>>, label: impl Into<String>) -> Self {
+    pub fn new(writer: impl 'static + Send + Sync + Write, colour: ColorChoice, filter: impl Into<Vec<Level>>, label: impl Into<String>) -> Self {
         // Resolve the colour first
         let colour: bool = colour.resolve(&writer);
 
@@ -481,6 +485,8 @@ impl LogWriter {
         Self { label: label.into(), writer: Box::new(writer), colour, filter: filter.into() }
     }
 }
+
+
 
 /// An inner counterpart of LogWriter that does not carry filter information anymore.
 struct InternalLogWriter {
@@ -672,10 +678,15 @@ impl Log for HumanLogger {
                     enabled,
                     writer,
                     "[{} ",
-                    Style::new().force_styling(writer.colour).dim().apply_to(Local::now().format("%Y-%m-%dT%H:%M:%SZ"))
+                    Style::new().force_styling(writer.colour).dim().apply_to(ZonedDateTime::now().strftime("%Y-%m-%dT%H:%M:%SZ"))
                 );
             } else if self.debug == DebugMode::Full {
-                log_write!(enabled, writer, "[{} ", Style::new().force_styling(writer.colour).dim().apply_to(Local::now().to_rfc3339()));
+                log_write!(
+                    enabled,
+                    writer,
+                    "[{} ",
+                    Style::new().force_styling(writer.colour).dim().apply_to(ZonedDateTime::now().strftime("%Y-%m-%dT%H:%M:%S%:z"))
+                );
             }
             // Write the verbosity level
             log_write!(enabled, writer, "{}", match record.level() {
