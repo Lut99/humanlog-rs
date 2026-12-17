@@ -718,25 +718,25 @@ impl Log for HumanLogger {
         };
 
         // Write it to all writers who like this message
-        for w in writers {
+        'w: for w in writers {
             let mut lock: MutexGuard<(bool, InternalLogWriter)> = w.lock();
             let (enabled, writer): &mut (bool, InternalLogWriter) = lock.deref_mut();
 
             // Skip if the writer is no longer enabled (because of an error)
             if !*enabled {
-                continue;
+                continue 'w;
             }
 
             // Check if we need to filter this out based on modpaths
             let to_filter = record.module_path().unwrap_or(record.target());
             for allow in &writer.allowmodpaths {
                 if !to_filter.starts_with(allow) {
-                    continue;
+                    continue 'w;
                 }
             }
             for deny in &writer.denymodpaths {
                 if to_filter.starts_with(deny) {
-                    continue;
+                    continue 'w;
                 }
             }
 
