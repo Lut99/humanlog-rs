@@ -5,24 +5,9 @@ A simple logger for the [log](https://https://docs.rs/log/latest/log/) crate tha
 ## Installation
 To use this crate in your project, add the following lines to `[dependencies]` in your `Cargo.toml` file:
 ```toml
-humanlog = { git = "https://github.com/Lut99/humanlog-rs" }
+humanlog = "0.3.0"
 log = "0.4"
 ```
-This will use the most cutting-edge version (i.e., the `master` branch).
-
-You can also commit to a specific version instead by using the `tag`-selector:
-```toml
-humanlog = { git = "https://github.com/Lut99/humanlog-rs", tag = "v0.2.0" }
-```
-
-### Updating
-If you want to update this crate after you've already added your dependencies, run:
-```bash
-cargo update --package humanlog
-```
-in your project to pull the most recent version. You can also omit the `--package humanlog` to update all packages.
-
-Don't forget to move to a new tag if you've commited yourself to a specific one.
 
 
 ### Documentation
@@ -43,7 +28,7 @@ use log::{debug, info};
 
 fn main() {
     // This will enable it to the verbose debugging mode
-    if let Err(err) = HumanLogger::new(DebugMode::Debug).init() {
+    if let Err(err) = HumanLogger::terminal(DebugMode::Debug).init() {
         eprintln!("WARNING: Failed to setup logger: {err} (no logging enabled for this session)");
     }
     info!("Successfully setup HumanLogger!");
@@ -125,17 +110,17 @@ To create a `LogWriter`, use the `LogWriter::new()`-method. This takes in the ou
 
 For example, the following snippets will write everything to stdout:
 ```rust
-use humanlog::{ColourChoice, DebugMode, HumanLogger, LogWriter};
+use humanlog::{ColorChoice, DebugMode, HumanLogger, LogWriter};
 use log::Level;
 
 // Will only ever write to stdout, regardless of the log type
-let logger: LogWriter = LogWriter::new(std::io::stdout(), ColourChoice::Auto, vec![ Level::Error, Level::Warn, Level::Info, Level::Debug, Level::Trace ], "stdout");
+let logger: LogWriter = LogWriter::new(std::io::stdout(), ColorChoice::Auto, vec![ Level::Error, Level::Warn, Level::Info, Level::Debug, Level::Trace ], "stdout");
 if let Err(err) = HumanLogger::new(vec![ logger ], DebugMode::Debug).init() {
     eprintln!("WARNING: Failed to initialize logger: {err} (no logging enabled for this session)");
 }
 ```
 
-For more information, you can consult the [documentation](#documentation) or check some examples in the [`examples`](/examples) directory of this repository.
+For more information, you can consult the [documentation](#documentation) or check some examples in the [`examples`](/examples) directory of this repository. For example, you can also filter out log messages from certain modules (or only allow those).
 
 
 ## Contribution

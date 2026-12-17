@@ -5,7 +5,9 @@ It makes use of [semantic versioning](https://semver.org). As such, any breaking
 indicated with **(BREAKING)**.
 
 
-## v0.3.0 - 2026-12-16
+## v0.3.0 - 2026-12-17
+Release on crates.io!
+
 ### Added
 - `LogWriter::add_module_path_filter()` to not show all modules, but instead filter out based on
   certain criteria. This to block e.g. dependencies in your app.
